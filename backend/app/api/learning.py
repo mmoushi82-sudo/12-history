@@ -5,6 +5,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.core.auth import get_current_user
+from app.core.cache import invalidate_user_cache
 from app.database.session import get_db
 from app.models.entities import Chapter, LearningAttempt, LearningSession, Profile, Question
 from app.schemas.dto import (
@@ -113,7 +114,7 @@ def api_submit_learning_answer(
     user: Profile = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    return submit_learning_answer(
+    res = submit_learning_answer(
         db=db,
         user_id=user.id,
         session_id=body.session_id,
@@ -124,6 +125,8 @@ def api_submit_learning_answer(
         interactive_answers=body.interactive_answers,
         expected_version=body.expected_version,
     )
+    invalidate_user_cache(user.id)
+    return res
 
 
 @router.post("/match")
@@ -132,7 +135,7 @@ def api_submit_learning_batch_match(
     user: Profile = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    return submit_learning_batch_match(
+    res = submit_learning_batch_match(
         db=db,
         user_id=user.id,
         session_id=body.session_id,
@@ -140,6 +143,8 @@ def api_submit_learning_batch_match(
         pairs=body.pairs,
         expected_version=body.expected_version,
     )
+    invalidate_user_cache(user.id)
+    return res
 
 
 @router.post("/match/attempt")
@@ -148,7 +153,7 @@ def api_submit_learning_match_attempt(
     user: Profile = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    return submit_learning_match_attempt(
+    res = submit_learning_match_attempt(
         db=db,
         user_id=user.id,
         session_id=body.session_id,
@@ -157,6 +162,8 @@ def api_submit_learning_match_attempt(
         answer_key=body.answer_key,
         expected_version=body.expected_version,
     )
+    invalidate_user_cache(user.id)
+    return res
 
 
 @router.post("/retry")
@@ -195,7 +202,9 @@ def api_delete_learning_session(
     user: Profile = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    return delete_learning_session(db, user.id, session_id)
+    res = delete_learning_session(db, user.id, session_id)
+    invalidate_user_cache(user.id)
+    return res
 
 
 @router.delete("/sessions")
@@ -203,7 +212,9 @@ def api_clear_unfinished_learning_sessions(
     user: Profile = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    return clear_unfinished_learning_sessions(db, user.id)
+    res = clear_unfinished_learning_sessions(db, user.id)
+    invalidate_user_cache(user.id)
+    return res
 
 
 @router.get("/sessions/{session_id}/result")

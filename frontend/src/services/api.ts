@@ -80,31 +80,74 @@ export class ApiError extends Error {
   }
 }
 
+const GET_CACHE_TTL_MS = 20_000;
+const getCache = new Map<string, { expiresAt: number; data: unknown }>();
+const inFlightGets = new Map<string, Promise<unknown>>();
+
+export function clearApiGetCache() {
+  getCache.clear();
+}
+
 export async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const headers = getAuthHeaders();
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...options,
-    headers: {
-      ...headers,
-      ...(options.headers || {}),
-    },
-  });
+  const method = (options.method || 'GET').toUpperCase();
+  const isCacheableGet =
+    method === 'GET' &&
+    !path.startsWith('/api/exams/') &&
+    !path.startsWith('/api/learning/resume') &&
+    !path.startsWith('/api/learning/sessions/');
 
-  if (res.status === 401) {
-    setStoredToken(null);
-    window.dispatchEvent(new CustomEvent('auth:expired'));
-  }
-
-  if (!res.ok) {
-    let detail = `Request failed (${res.status})`;
-    try {
-      const data = await res.json();
-      detail = data.detail || data.message || detail;
-    } catch {
-      // ignore json parse error
+  if (isCacheableGet) {
+    const cached = getCache.get(path);
+    if (cached && Date.now() < cached.expiresAt) {
+      return cached.data as T;
     }
-    throw new ApiError(detail, res.status);
+    const existing = inFlightGets.get(path);
+    if (existing) {
+      return (await existing) as T;
+    }
+  } else if (method !== 'GET') {
+    getCache.clear();
   }
 
-  return (await res.json()) as T;
+  const runFetch = async (): Promise<T> => {
+    const headers = getAuthHeaders();
+    const res = await fetch(`${API_BASE}${path}`, {
+      ...options,
+      headers: {
+        ...headers,
+        ...(options.headers || {}),
+      },
+    });
+
+    if (res.status === 401) {
+      setStoredToken(null);
+      getCache.clear();
+      window.dispatchEvent(new CustomEvent('auth:expired'));
+    }
+
+    if (!res.ok) {
+      let detail = `Request failed (${res.status})`;
+      try {
+        const data = await res.json();
+        detail = data.detail || data.message || detail;
+      } catch {
+        // ignore json parse error
+      }
+      throw new ApiError(detail, res.status);
+    }
+
+    const data = (await res.json()) as T;
+    if (isCacheableGet) {
+      getCache.set(path, { expiresAt: Date.now() + GET_CACHE_TTL_MS, data });
+    }
+    return data;
+  };
+
+  if (isCacheableGet) {
+    const p = runFetch().finally(() => inFlightGets.delete(path));
+    inFlightGets.set(path, p);
+    return await p;
+  }
+
+  return await runFetch();
 }

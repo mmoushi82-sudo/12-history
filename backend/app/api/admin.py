@@ -7,6 +7,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.auth import require_admin
+from app.core.cache import cache_get_json, cache_set_json, invalidate_catalog_cache, invalidate_user_cache
 from app.core.config import get_settings
 from app.database.session import get_db
 from app.models.entities import (
@@ -62,7 +63,12 @@ def admin_overview(
     admin: Profile = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
-    return build_admin_overview(db)
+    cached = cache_get_json("admin:overview")
+    if cached is not None:
+        return cached
+    data = build_admin_overview(db)
+    cache_set_json("admin:overview", data, ttl_seconds=120)
+    return data
 
 
 @router.get("/extraction-report")
@@ -182,6 +188,7 @@ def admin_create_question(
     db.add(q)
     db.commit()
     db.refresh(q)
+    invalidate_catalog_cache()
     return _serialize_admin_question(q, ch)
 
 
@@ -201,6 +208,7 @@ def admin_update_question(
 
     db.commit()
     db.refresh(q)
+    invalidate_catalog_cache()
     ch = db.get(Chapter, q.chapter_id)
     return _serialize_admin_question(q, ch)
 
@@ -216,6 +224,7 @@ def admin_delete_question(
         raise HTTPException(status_code=404, detail="Question not found.")
     db.delete(q)
     db.commit()
+    invalidate_catalog_cache()
     return {"deleted": True, "id": question_id}
 
 
@@ -245,6 +254,7 @@ def admin_verify_question(
 
     db.commit()
     db.refresh(q)
+    invalidate_catalog_cache()
     ch = db.get(Chapter, q.chapter_id)
     return _serialize_admin_question(q, ch)
 
@@ -315,6 +325,7 @@ def admin_grade_descriptive_exam(
     exam.score = obtained
     db.commit()
     db.refresh(result)
+    invalidate_user_cache(exam.user_id)
 
     return {
         "exam_id": exam_id,

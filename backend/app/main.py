@@ -6,8 +6,10 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 
 from app.api import admin, auth, chapters, exams, learning, profile
+from app.core.cache import cache_status
 from app.core.config import get_settings
 from app.core.rate_limit import SimpleRateLimitMiddleware
 from app.database.schema_sync import (
@@ -55,6 +57,7 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
     app.add_middleware(SimpleRateLimitMiddleware, max_requests_per_minute=settings.rate_limit_per_minute)
+    app.add_middleware(GZipMiddleware, minimum_size=500)
 
     app.include_router(auth.router)
     app.include_router(profile.router)
@@ -69,7 +72,7 @@ def create_app() -> FastAPI:
 
     @app.get("/api/health")
     def health():
-        return {"status": "healthy", "environment": settings.environment}
+        return {"status": "healthy", "environment": settings.environment, "cache": cache_status()}
 
     return app
 

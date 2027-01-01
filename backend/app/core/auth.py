@@ -12,6 +12,7 @@ from google.oauth2 import id_token as google_id_token
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.cache import cache_get_json, cache_set_json, invalidate_profile_cache
 from app.core.config import get_settings
 from app.database.session import get_db
 from app.models.entities import Profile
@@ -95,6 +96,7 @@ def upsert_profile_from_email(
     if changed:
         db.commit()
         db.refresh(profile)
+        invalidate_profile_cache(profile.id)
     return profile
 
 
@@ -164,12 +166,36 @@ def get_current_user(
             detail="Session expired or invalid. Please sign in again.",
         ) from exc
 
+    cache_key = f"profile:{user_id}"
+    cached = cache_get_json(cache_key)
+    if cached is not None:
+        return Profile(
+            id=cached["id"],
+            email=cached["email"],
+            full_name=cached["full_name"],
+            avatar_url=cached.get("avatar_url"),
+            role=cached["role"],
+            created_at=datetime.fromisoformat(cached["created_at"]) if cached.get("created_at") else None,
+        )
+
     profile = db.get(Profile, user_id)
     if not profile:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="User not found. Please sign in again.",
         )
+    cache_set_json(
+        cache_key,
+        {
+            "id": profile.id,
+            "email": profile.email,
+            "full_name": profile.full_name,
+            "avatar_url": profile.avatar_url,
+            "role": profile.role,
+            "created_at": profile.created_at.isoformat() if profile.created_at else None,
+        },
+        ttl_seconds=300,
+    )
     return profile
 
 

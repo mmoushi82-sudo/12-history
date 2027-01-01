@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
+from app.core.cache import cache_get_json, cache_set_json, invalidate_user_cache
 from app.database.schema_sync import ensure_postgres_mode_constraints
 from app.models.entities import Chapter, Exam, ExamQuestion, ExamResult, Question, utcnow
 from app.schemas.dto import ExamAutosaveItem
@@ -66,6 +67,11 @@ def _balanced_sample(questions: list[Any], count: int) -> list[Any]:
 
 
 def get_exam_availability(db: Session, chapter_ids: list[str] | None = None) -> dict[str, Any]:
+    cache_key = "catalog:exam_avail:" + (",".join(sorted(chapter_ids)) if chapter_ids else "all")
+    cached = cache_get_json(cache_key)
+    if cached is not None:
+        return cached
+
     stmt = (
         select(Question.id, Question.chapter_id, Question.question_type, Question.correct_answer)
         .join(Chapter, Chapter.id == Question.chapter_id)
@@ -89,7 +95,7 @@ def get_exam_availability(db: Session, chapter_ids: list[str] | None = None) -> 
         by_type[q.question_type] += 1
 
     total_eligible = len(mcq_ready) + len(descriptive)
-    return {
+    payload = {
         "mcq_only_count": len(mcq_ready),
         "descriptive_count": len(descriptive),
         "total_mixed_count": total_eligible,
@@ -99,6 +105,8 @@ def get_exam_availability(db: Session, chapter_ids: list[str] | None = None) -> 
         "can_start_100_mixed": total_eligible >= 100,
         "can_start_150_mixed": total_eligible >= 150,
     }
+    cache_set_json(cache_key, payload, ttl_seconds=600)
+    return payload
 
 
 def start_real_exam(
@@ -212,6 +220,7 @@ def start_real_exam(
 
             db.commit()
             db.refresh(exam)
+            invalidate_user_cache(user_id)
             return serialize_exam_for_student(db, exam)
         except IntegrityError as exc:
             db.rollback()
@@ -337,6 +346,7 @@ def _finalize_exam_submission(db: Session, exam: Exam, forced_status: str = "sub
     db.add(result)
     db.commit()
     db.refresh(result)
+    invalidate_user_cache(exam.user_id)
     return result
 
 

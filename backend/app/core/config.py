@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     # Database: Neon / Supabase PostgreSQL URL, or leave empty for local SQLite
     database_url: str = ""
 
+    # Optional Redis URL for distributed caching (falls back to fast in-memory TTL cache if empty)
+    redis_url: str = ""
+
     # Google OAuth 2.0 Web Client ID & JWT settings
     google_client_id: str = ""
     jwt_secret_key: str = "dev-insecure-secret-change-in-env"

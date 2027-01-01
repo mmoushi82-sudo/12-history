@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.auth import get_current_user
+from app.core.cache import cache_get_json, cache_set_json
 from app.database.session import get_db
 from app.models.entities import Exam, ExamResult, Profile
 from app.schemas.dto import ExamAnswerRequest, ExamAutosaveRequest, ExamStartRequest
@@ -67,6 +68,11 @@ def api_exam_history(
     user: Profile = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    cache_key = f"user:{user.id}:exam_history"
+    cached = cache_get_json(cache_key)
+    if cached is not None:
+        return cached
+
     exams = db.scalars(
         select(Exam).where(Exam.user_id == user.id).order_by(Exam.created_at.desc())
     ).all()
@@ -100,7 +106,10 @@ def api_exam_history(
             "percentage": r.percentage if r else None,
         })
 
-    return {"exams": history}
+    payload = {"exams": history}
+    if not any(e["exam_status"] == "in_progress" for e in history):
+        cache_set_json(cache_key, payload, ttl_seconds=120)
+    return payload
 
 
 @router.post("/start")

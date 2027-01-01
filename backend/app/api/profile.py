@@ -5,6 +5,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.core.auth import get_current_user
+from app.core.cache import cache_get_json, cache_set_json, invalidate_profile_cache
 from app.database.session import get_db
 from app.models.entities import (
     Chapter,
@@ -39,18 +40,22 @@ def sync_profile(
     user: Profile = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    db_user = db.get(Profile, user.id)
+    if not db_user:
+        return get_profile(user)
     if body.full_name is not None and body.full_name.strip():
-        user.full_name = body.full_name.strip()
+        db_user.full_name = body.full_name.strip()
     if body.avatar_url is not None:
-        user.avatar_url = body.avatar_url
+        db_user.avatar_url = body.avatar_url
     db.commit()
-    db.refresh(user)
+    db.refresh(db_user)
+    invalidate_profile_cache(db_user.id)
     return {
-        "id": user.id,
-        "full_name": user.full_name,
-        "email": user.email,
-        "avatar_url": user.avatar_url,
-        "role": user.role,
+        "id": db_user.id,
+        "full_name": db_user.full_name,
+        "email": db_user.email,
+        "avatar_url": db_user.avatar_url,
+        "role": db_user.role,
     }
 
 
@@ -59,6 +64,10 @@ def get_profile_progress(
     user: Profile = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    cache_key = f"user:{user.id}:progress"
+    cached = cache_get_json(cache_key)
+    if cached is not None:
+        return cached
     chapters = db.execute(
         select(Chapter.id, Chapter.chapter_number, Chapter.tamil_title)
         .where(Chapter.is_published.is_(True))
@@ -178,7 +187,7 @@ def get_profile_progress(
         if active_learning_row is not None:
             active_learning_summary = build_learning_session_summary(db, active_learning_row)
 
-    return {
+    payload = {
         "total_chapters": total_chapters,
         "total_questions": total_questions,
         "completed_unique_questions": len(completed_q_ids),
@@ -201,3 +210,5 @@ def get_profile_progress(
         "chapter_progress": chapter_progress,
         "recent_activity": recent_activity[:6],
     }
+    cache_set_json(cache_key, payload, ttl_seconds=120)
+    return payload
