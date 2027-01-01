@@ -603,6 +603,9 @@ def serialize_learning_question(
         "marks": q.marks,
         "question_text": q.question_text,
         "options": _get_ordered_mcq_options(q, session_id=session_id, shuffle_mode=shuffle_mode),
+        "correct_answer": q.correct_answer if q.question_type == "mcq" else None,
+        "answer_text": q.answer_text,
+        "explanation": q.explanation,
         "answer_points": (
             split_answer_into_points(q.answer_text, q.question_type)
             if q.question_type in ("very_short", "short") and learning_mode != "interactive_2m"

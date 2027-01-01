@@ -156,6 +156,9 @@ export interface LearningQuestion {
   marks: number;
   question_text: string;
   options?: QuestionOption[] | null;
+  correct_answer?: string | null;
+  answer_text?: string | null;
+  explanation?: string | null;
   answer_points?: string[] | null;
   easy_answer_text?: string | null;
   reading_answer_text?: string | null;

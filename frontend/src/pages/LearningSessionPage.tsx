@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowRight,
@@ -53,6 +53,7 @@ export const LearningSessionPage: React.FC = () => {
   const [readingChecks, setReadingChecks] = useState<[boolean, boolean, boolean]>([false, false, false]);
   const [readingDone, setReadingDone] = useState<boolean>(false);
   const [showHint, setShowHint] = useState<boolean>(false);
+  const pendingSyncRef = useRef<Promise<LearningAnswerFeedback | null> | null>(null);
   const [revealedAnswer, setRevealedAnswer] = useState<boolean>(false);
   const [revealedAnswerText, setRevealedAnswerText] = useState<string | null>(null);
   const [loadingReveal, setLoadingReveal] = useState<boolean>(false);
@@ -230,6 +231,45 @@ export const LearningSessionPage: React.FC = () => {
         : descriptiveInput || '(Self-reviewed with source answer)';
 
     setError(null);
+
+    if (isMcq && currentQ.correct_answer) {
+      const isCorrect = selectedOption === currentQ.correct_answer;
+      const optimisticFeedback: LearningAnswerFeedback = {
+        is_correct: isCorrect,
+        attempt_number: session.total_attempts + 1,
+        correct_answer: currentQ.correct_answer,
+        answer_text: currentQ.answer_text ?? null,
+        explanation: currentQ.explanation ?? null,
+        added_to_retry_queue: !isCorrect,
+        batch_completed: null,
+        batch_unlocked_next: false,
+        session_completed: false,
+        session,
+      };
+      setFeedback(optimisticFeedback);
+      localStorage.removeItem(draftKey);
+
+      const syncPromise = apiRequest<LearningAnswerFeedback>('/api/learning/answer', {
+        method: 'POST',
+        body: JSON.stringify({
+          session_id: session.id,
+          question_id: currentQ.id,
+          selected_answer: answerVal,
+          expected_version: session.version,
+        }),
+      })
+        .then((res) => {
+          setFeedback(res);
+          return res;
+        })
+        .catch((err) => {
+          setError((err as Error).message);
+          return null;
+        });
+      pendingSyncRef.current = syncPromise;
+      return;
+    }
+
     setSubmitting(true);
     try {
       const res = await apiRequest<LearningAnswerFeedback>('/api/learning/answer', {
@@ -272,6 +312,7 @@ export const LearningSessionPage: React.FC = () => {
     setRevealedAnswer(false);
     setRevealedAnswerText(null);
     setError(null);
+    pendingSyncRef.current = null;
   };
 
   const advanceAfterFeedback = (fb: LearningAnswerFeedback) => {
@@ -295,8 +336,19 @@ export const LearningSessionPage: React.FC = () => {
     resetQuestionInputs();
   };
 
-  const handleNextQuestion = () => {
+  const handleNextQuestion = async () => {
     if (!feedback) return;
+    if (pendingSyncRef.current) {
+      setSubmitting(true);
+      const synced = await pendingSyncRef.current;
+      pendingSyncRef.current = null;
+      setSubmitting(false);
+      if (synced) {
+        advanceAfterFeedback(synced);
+        return;
+      }
+      return;
+    }
     advanceAfterFeedback(feedback);
   };
 
@@ -341,6 +393,11 @@ export const LearningSessionPage: React.FC = () => {
       return;
     }
     if (revealedAnswerText !== null) {
+      setRevealedAnswer(true);
+      return;
+    }
+    if (currentQ.answer_text !== undefined && currentQ.answer_text !== null) {
+      setRevealedAnswerText(currentQ.answer_text);
       setRevealedAnswer(true);
       return;
     }
