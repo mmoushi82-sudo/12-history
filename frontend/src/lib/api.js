@@ -31,12 +31,17 @@ export async function apiFetch(path, options = {}) {
     window.dispatchEvent(new Event('auth:expired'))
   }
 
-  const data = await res.json().catch(() => null)
+  const contentType = res.headers.get('content-type') || ''
+  const isJson = contentType.includes('application/json')
+  const data = isJson ? await res.json().catch(() => null) : null
   if (!res.ok) {
     const err = new Error(data?.detail || `Request failed (${res.status})`)
     err.status = res.status
     err.data = data
     throw err
+  }
+  if (!isJson) {
+    throw new Error('Backend API URL is not configured (expected JSON response).')
   }
   return data
 }

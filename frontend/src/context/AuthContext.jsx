@@ -17,7 +17,9 @@ export function AuthProvider({ children }) {
     setLoading(true)
     try {
       const cfg = await api.getAuthConfig()
-      setAuthConfig(cfg)
+      if (cfg && typeof cfg === 'object' && 'google_client_id' in cfg) {
+        setAuthConfig(cfg)
+      }
     } catch {
       // Keep fallback env config
     }

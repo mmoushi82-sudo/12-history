@@ -40,7 +40,7 @@ function ProtectedRoutes() {
     </AppLayout>
   )
 
-  const clientId = authConfig.google_client_id || 'not-configured'
+  const clientId = authConfig?.google_client_id || 'not-configured'
   return <GoogleOAuthProvider clientId={clientId}>{content}</GoogleOAuthProvider>
 }
 
