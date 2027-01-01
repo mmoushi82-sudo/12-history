@@ -1,42 +1,39 @@
 /** @type {import('tailwindcss').Config} */
 export default {
-  content: ['./index.html', './src/**/*.{js,jsx}'],
+  content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
   theme: {
     extend: {
-      fontFamily: {
-        sans: ['"Noto Sans Tamil"', '"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
-        display: ['"Noto Serif Tamil"', '"Noto Sans Tamil"', 'serif'],
-      },
       colors: {
-        brand: {
-          50: '#fef6ee',
-          100: '#fdecd7',
-          200: '#fad5ae',
-          300: '#f6b77b',
-          400: '#f18f45',
-          500: '#ed7121',
-          600: '#de5617',
-          700: '#b84015',
-          800: '#933419',
-          900: '#762d17',
+        beige: '#F0EADA',
+        cream: '#FCF4EE',
+        ivory: '#FFFAF5',
+        espresso: {
+          DEFAULT: '#302424',
+          hover: '#433333',
+          secondary: '#756A60',
         },
-        ink: {
-          900: '#161b26',
-          800: '#232a3a',
-          700: '#353e52',
-          500: '#647087',
-          400: '#8a95aa',
-          200: '#dce1ea',
-          100: '#eef1f6',
-          50: '#f7f8fb',
+        taupe: '#AC9F92',
+        champagne: {
+          DEFAULT: '#B79E7E',
+          hover: '#A48B6B',
+          soft: '#E7DCCB',
         },
+        sand: {
+          border: '#E3D8CA',
+          hover: '#EEE5D8',
+          selected: '#E7DCCB',
+        },
+      },
+      fontFamily: {
+        display: ['"DM Sans"', '"Noto Sans Tamil"', 'Inter', 'system-ui', 'sans-serif'],
+        tamil: ['"Noto Sans Tamil"', 'Inter', 'system-ui', 'sans-serif'],
+        sans: ['Inter', '"Noto Sans Tamil"', 'system-ui', 'sans-serif'],
       },
       boxShadow: {
-        soft: '0 4px 24px -6px rgba(22, 27, 38, 0.08)',
-        card: '0 2px 12px -2px rgba(22, 27, 38, 0.06)',
-        lift: '0 12px 32px -10px rgba(22, 27, 38, 0.14)',
+        editorial: '0 2px 10px -2px rgba(48, 36, 36, 0.05), 0 1px 3px rgba(48, 36, 36, 0.04)',
+        'editorial-lg': '0 12px 30px -8px rgba(48, 36, 36, 0.12), 0 4px 12px -4px rgba(48, 36, 36, 0.06)',
       },
     },
   },
   plugins: [],
-}
+};
