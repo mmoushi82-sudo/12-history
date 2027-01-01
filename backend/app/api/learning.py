@@ -5,7 +5,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.core.auth import get_current_user
-from app.core.cache import invalidate_user_cache
+from app.core.cache import cache_get_json, cache_set_json, invalidate_user_cache
 from app.database.session import get_db
 from app.models.entities import Chapter, LearningAttempt, LearningSession, Profile, Question
 from app.schemas.dto import (
@@ -37,7 +37,7 @@ def api_start_learning(
     user: Profile = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    return start_learning_session(
+    res = start_learning_session(
         db=db,
         user_id=user.id,
         chapter_id=body.chapter_id,
@@ -47,6 +47,8 @@ def api_start_learning(
         shuffle_mode=body.shuffle_mode,
         restart=body.restart,
     )
+    invalidate_user_cache(user.id)
+    return res
 
 
 @router.get("/resume")
@@ -61,6 +63,11 @@ def api_resume_learning(
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Learning session not found.")
         return serialize_session_state(db, sess)
 
+    cache_key = f"user:{user.id}:learning_resume"
+    cached = cache_get_json(cache_key)
+    if cached is not None:
+        return cached
+
     sessions = db.scalars(
         select(LearningSession)
         .where(
@@ -70,10 +77,12 @@ def api_resume_learning(
         .order_by(LearningSession.updated_at.desc())
     ).all()
 
-    return {
+    payload = {
         "has_unfinished": len(sessions) > 0,
         "sessions": [serialize_session_state(db, s) for s in sessions],
     }
+    cache_set_json(cache_key, payload, ttl_seconds=60)
+    return payload
 
 
 @router.get("/reveal/{session_id}/{question_id}")
@@ -193,7 +202,9 @@ def api_continue_mcq_round(
     user: Profile = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    return acknowledge_mcq_round_summary(db, user.id, session_id)
+    res = acknowledge_mcq_round_summary(db, user.id, session_id)
+    invalidate_user_cache(user.id)
+    return res
 
 
 @router.delete("/sessions/{session_id}")

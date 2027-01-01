@@ -31,7 +31,7 @@ else:
     connect_args = {"prepare_threshold": None, "connect_timeout": 10}
     engine_kwargs = {
         "connect_args": connect_args,
-        "pool_pre_ping": True,
+        "pool_pre_ping": False,
         "pool_recycle": 240,
         "pool_size": 2 if is_vercel else 5,
         "max_overflow": 3 if is_vercel else 10,

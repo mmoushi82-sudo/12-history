@@ -93,7 +93,6 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
   const isCacheableGet =
     method === 'GET' &&
     !path.startsWith('/api/exams/') &&
-    !path.startsWith('/api/learning/resume') &&
     !path.startsWith('/api/learning/sessions/');
 
   if (isCacheableGet) {

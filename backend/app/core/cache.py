@@ -189,3 +189,58 @@ def cache_status() -> dict[str, Any]:
         "redis_configured": bool((get_settings().redis_url or "").strip()),
         "memory_entries": len(_MEM_CACHE),
     }
+
+
+def get_cached_chapters_dict(db) -> dict[str, Any]:
+    """Returns {chapter_id: {id, chapter_number, tamil_title, section, section_ta, display_order}} cached for 600s."""
+    cached = cache_get_json("catalog:chapters_dict")
+    if cached is not None:
+        return cached
+    from sqlalchemy import select
+    from app.models.entities import Chapter
+    rows = db.scalars(select(Chapter).order_by(Chapter.display_order)).all()
+    data = {
+        ch.id: {
+            "id": ch.id,
+            "chapter_number": ch.chapter_number,
+            "tamil_title": ch.tamil_title,
+            "section": ch.section,
+            "section_ta": ch.section_ta,
+            "source_pages": ch.source_pages,
+            "display_order": ch.display_order,
+            "is_published": ch.is_published,
+        }
+        for ch in rows
+    }
+    cache_set_json("catalog:chapters_dict", data, ttl_seconds=600)
+    return data
+
+
+def get_cached_questions_dict(db) -> dict[str, Any]:
+    """Returns {question_id: {...}} for all published questions cached for 600s."""
+    cached = cache_get_json("catalog:questions_dict")
+    if cached is not None:
+        return cached
+    from sqlalchemy import select
+    from app.models.entities import Question
+    rows = db.scalars(select(Question).where(Question.is_published.is_(True))).all()
+    data = {
+        q.id: {
+            "id": q.id,
+            "chapter_id": q.chapter_id,
+            "question_number": q.question_number,
+            "question_type": q.question_type,
+            "marks": q.marks,
+            "question_text": q.question_text,
+            "options": q.options,
+            "correct_answer": q.correct_answer,
+            "answer_text": q.answer_text,
+            "explanation": q.explanation,
+            "source_page": q.source_page,
+            "is_verified": q.is_verified,
+        }
+        for q in rows
+    }
+    cache_set_json("catalog:questions_dict", data, ttl_seconds=600)
+    return data
+

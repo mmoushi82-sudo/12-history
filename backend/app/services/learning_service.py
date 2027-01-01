@@ -10,6 +10,7 @@ from sqlalchemy import delete, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.cache import get_cached_chapters_dict
 from app.data.easy_notes_2m_3m import get_easy_note_for_question
 from app.database.schema_sync import ensure_postgres_mode_constraints
 from app.models.entities import Chapter, LearningAttempt, LearningSession, Question, utcnow
@@ -635,9 +636,9 @@ def build_learning_session_summary(db: Session, session: LearningSession) -> dic
 
     chapter_title = "All Chapters"
     if session.chapter_id:
-        ch = db.get(Chapter, session.chapter_id)
+        ch = get_cached_chapters_dict(db).get(session.chapter_id)
         if ch:
-            chapter_title = f"Chapter {ch.chapter_number} – {ch.tamil_title}"
+            chapter_title = f"Chapter {ch['chapter_number']} – {ch['tamil_title']}"
     elif session.chapter_ids and len(session.chapter_ids) > 1:
         chapter_title = f"{len(session.chapter_ids)} Chapters Selected"
 

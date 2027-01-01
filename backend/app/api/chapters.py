@@ -7,7 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.auth import get_current_user
-from app.core.cache import cache_get_json, cache_set_json
+from app.core.cache import cache_get_json, cache_set_json, get_cached_chapters_dict, get_cached_questions_dict
 from app.data.easy_notes_2m_3m import get_easy_note_for_question
 from app.database.session import get_db
 from app.models.entities import Chapter, Exam, LearningSession, Profile, Question, utcnow
@@ -183,9 +183,10 @@ def list_descriptive_questions_bank(
     3M (short), and 5M (long) descriptive questions (never 1M MCQs).
     Protects Real Exam integrity by withholding answers while a timed exam is live.
     """
+    chapters_map = get_cached_chapters_dict(db)
     if chapter_id:
-        ch = db.get(Chapter, chapter_id)
-        if not ch or not ch.is_published:
+        ch = chapters_map.get(chapter_id)
+        if not ch or not ch.get("is_published", True):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Chapter not found.")
 
     active_exam = db.scalar(
@@ -199,50 +200,49 @@ def list_descriptive_questions_bank(
     )
     answers_locked = active_exam is not None
 
-    stmt = (
-        select(Question, Chapter)
-        .join(Chapter, Chapter.id == Question.chapter_id)
-        .where(
-            Question.is_published.is_(True),
-            Question.is_verified.is_(True),
-            Chapter.is_published.is_(True),
-            Question.question_type.in_(["very_short", "short", "long"]),
-        )
-    )
-    if chapter_id:
-        stmt = stmt.where(Question.chapter_id == chapter_id)
+    questions_map = get_cached_questions_dict(db)
+    all_rows = []
+    for q in questions_map.values():
+        if not q.get("is_verified") or q.get("question_type") not in ("very_short", "short", "long"):
+            continue
+        if chapter_id and q.get("chapter_id") != chapter_id:
+            continue
+        ch = chapters_map.get(q.get("chapter_id"))
+        if not ch or not ch.get("is_published", True):
+            continue
+        all_rows.append((q, ch))
 
-    all_rows = list(db.execute(stmt).all())
     needle = search.strip().lower()
     if needle:
         all_rows = [
             (q, ch)
             for q, ch in all_rows
-            if needle in (q.question_text or "").lower()
-            or needle in (ch.tamil_title or "").lower()
-            or f"chapter {ch.chapter_number}" in needle
-            or str(q.question_number).lower() == needle
+            if needle in (q.get("question_text") or "").lower()
+            or needle in (ch.get("tamil_title") or "").lower()
+            or f"chapter {ch.get('chapter_number')}" in needle
+            or str(q.get("question_number")).lower() == needle
             or (
                 not answers_locked
-                and needle in (q.answer_text or "").lower()
+                and needle in (q.get("answer_text") or "").lower()
             )
         ]
 
     counts = {"very_short": 0, "short": 0, "long": 0}
-    filtered_rows: list[tuple[Question, Chapter]] = []
+    filtered_rows = []
     for q, ch in all_rows:
-        if q.question_type in counts:
-            counts[q.question_type] += 1
-        if q.question_type == question_type:
+        qt = q.get("question_type")
+        if qt in counts:
+            counts[qt] += 1
+        if qt == question_type:
             filtered_rows.append((q, ch))
 
-    def _sort_key(pair: tuple[Question, Chapter]):
+    def _sort_key(pair):
         q_item, ch_item = pair
         try:
-            qnum = int(str(q_item.question_number).strip())
+            qnum = int(str(q_item.get("question_number")).strip())
         except ValueError:
             qnum = 9999
-        return (ch_item.display_order, qnum, str(q_item.question_number))
+        return (ch_item.get("display_order", 0), qnum, str(q_item.get("question_number")))
 
     filtered_rows.sort(key=_sort_key)
 
@@ -253,25 +253,25 @@ def list_descriptive_questions_bank(
         "total": len(filtered_rows),
         "questions": [
             {
-                "id": q.id,
-                "chapter_id": ch.id,
-                "chapter_number": ch.chapter_number,
-                "chapter_title": ch.tamil_title,
-                "question_number": q.question_number,
-                "question_type": q.question_type,
-                "marks": q.marks,
-                "question_text": q.question_text,
-                "answer_text": None if answers_locked else q.answer_text,
+                "id": q["id"],
+                "chapter_id": ch["id"],
+                "chapter_number": ch["chapter_number"],
+                "chapter_title": ch["tamil_title"],
+                "question_number": q["question_number"],
+                "question_type": q["question_type"],
+                "marks": q["marks"],
+                "question_text": q["question_text"],
+                "answer_text": None if answers_locked else q.get("answer_text"),
                 "easy_answer_text": (
                     None
-                    if answers_locked or q.question_type == "long"
+                    if answers_locked or q["question_type"] == "long"
                     else get_easy_note_for_question(
-                        ch.chapter_number,
-                        q.question_type,
-                        q.question_number,
+                        ch["chapter_number"],
+                        q["question_type"],
+                        q["question_number"],
                     )
                 ),
-                "source_page": q.source_page,
+                "source_page": q.get("source_page"),
             }
             for q, ch in filtered_rows
         ],
