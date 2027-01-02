@@ -11,6 +11,7 @@ from app.core.cache import cache_get_json, cache_set_json, get_cached_chapters_d
 from app.data.easy_notes_2m_3m import get_easy_note_for_question
 from app.database.session import get_db
 from app.models.entities import Chapter, Exam, LearningSession, Profile, Question, utcnow
+from app.services.learning_service import _is_match_mcq, _is_year_mcq
 
 router = APIRouter(prefix="/api/chapters", tags=["chapters"])
 
@@ -20,7 +21,7 @@ def list_chapters(
     user: Profile = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    base_catalog = cache_get_json("catalog:chapters_base")
+    base_catalog = cache_get_json("catalog:chapters_base:v2")
     if base_catalog is None:
         chapters = db.scalars(
             select(Chapter).where(Chapter.is_published.is_(True)).order_by(Chapter.display_order)
@@ -58,11 +59,9 @@ def list_chapters(
                     verified_by_type[q_type] += 1
                     verified_q_ids.append(q_id)
                     if q_type == "mcq":
-                        txt = q_text or ""
-                        opt_txt = " ".join(str(o.get("text", "")) for o in (q_opts or []) if isinstance(o, dict))
-                        if "ஆண்டு" in txt or re.search(r"\b(1[0-9]{3}|20[0-9]{2})\b", f"{txt} {opt_txt}"):
+                        if _is_year_mcq(q_text, q_opts):
                             year_mcq_count += 1
-                        if "பொருத்" in txt:
+                        if _is_match_mcq(q_text):
                             match_mcq_count += 1
             base_catalog.append({
                 "id": ch.id,
@@ -94,7 +93,7 @@ def list_chapters(
                     "other": verified_by_type["other"],
                 },
             })
-        cache_set_json("catalog:chapters_base", base_catalog, ttl_seconds=600)
+        cache_set_json("catalog:chapters_base:v2", base_catalog, ttl_seconds=600)
 
     comp_key = f"user:{user.id}:completed_q_ids"
     completed_list = cache_get_json(comp_key)

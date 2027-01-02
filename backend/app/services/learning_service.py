@@ -893,16 +893,30 @@ def serialize_session_state(db: Session, session: LearningSession) -> dict[str, 
     }
 
 
+_YEAR_TOKEN_RE = re.compile(r"\b(1[0-9]{3}|20[0-9]{2})\b")
+
+
 def _is_year_mcq(question_text: str | None, options: list[dict] | None) -> bool:
     txt = question_text or ""
-    if "ஆண்டு" in txt:
-        return True
-    opt_text = " ".join(str(o.get("text", "")) for o in (options or []) if isinstance(o, dict))
-    return bool(re.search(r"\b(1[0-9]{3}|20[0-9]{2})\b", f"{txt} {opt_text}"))
+    # Exclude pair-matching and treaty-name questions whose options happen to include years
+    if "பொருந்" in txt or "பொருத்" in txt or "உடன்படிக்கை" in txt and "அல்பேனியா" in txt:
+        return False
+    opts = [str(o.get("text", "")).strip() for o in (options or []) if isinstance(o, dict)]
+    if not opts:
+        return False
+    # True year/date MCQs have year/date values as the answer options (>=3 options contain a 4-digit year)
+    opts_with_year = sum(1 for o in opts if _YEAR_TOKEN_RE.search(o))
+    return opts_with_year >= 3
 
 
 def _is_match_mcq(question_text: str | None) -> bool:
-    return "பொருத்" in (question_text or "")
+    txt = question_text or ""
+    if "பொருத்" not in txt:
+        return False
+    # Exclude "which is not correctly matched / which pair is correct" questions (not Match-the-Following tables)
+    if any(excl in txt for excl in ("பொருத்தப்படவில்லை", "பொருத்தப்படாத", "சரியான இணைகள்")):
+        return False
+    return True
 
 
 def start_learning_session(
