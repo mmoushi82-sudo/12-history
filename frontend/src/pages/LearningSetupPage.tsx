@@ -54,6 +54,9 @@ export const LearningSetupPage: React.FC = () => {
         setChapters(chRes.chapters);
         setUnfinished(resRes.sessions);
       })
+      .catch((err) => {
+        setError((err as Error).message || 'Failed to load learning setup.');
+      })
       .finally(() => setLoading(false));
   }, []);
 

@@ -55,6 +55,7 @@ export const LearningSessionPage: React.FC = () => {
   const [readingDone, setReadingDone] = useState<boolean>(false);
   const [showHint, setShowHint] = useState<boolean>(false);
   const pendingSyncRef = useRef<Promise<LearningAnswerFeedback | null> | null>(null);
+  const optimisticNextActiveRef = useRef<boolean>(false);
   const [revealedAnswer, setRevealedAnswer] = useState<boolean>(false);
   const [revealedAnswerText, setRevealedAnswerText] = useState<string | null>(null);
   const [loadingReveal, setLoadingReveal] = useState<boolean>(false);
@@ -184,6 +185,18 @@ export const LearningSessionPage: React.FC = () => {
 
   const submitAnswer = async (selfAssessedCorrect?: boolean) => {
     if (!session || !currentQ) return;
+    // If an earlier optimistic background sync is still in flight, wait for its new version before submitting
+    let activeSession = session;
+    if (pendingSyncRef.current) {
+      setSubmitting(true);
+      const synced = await pendingSyncRef.current;
+      pendingSyncRef.current = null;
+      setSubmitting(false);
+      if (!synced) return;
+      activeSession = synced.session;
+      setSession(activeSession);
+    }
+
     const isMcq = currentQ.question_type === 'mcq';
     const interactiveSpec = currentQ.interactive_2m || null;
     const isInteractive2M = Boolean(interactiveSpec && interactiveSpec.blank_count > 0);
@@ -237,7 +250,7 @@ export const LearningSessionPage: React.FC = () => {
       const isCorrect = selectedOption === currentQ.correct_answer;
       const optimisticFeedback: LearningAnswerFeedback = {
         is_correct: isCorrect,
-        attempt_number: session.total_attempts + 1,
+        attempt_number: activeSession.total_attempts + 1,
         correct_answer: currentQ.correct_answer,
         answer_text: currentQ.answer_text ?? null,
         explanation: currentQ.explanation ?? null,
@@ -245,25 +258,33 @@ export const LearningSessionPage: React.FC = () => {
         batch_completed: null,
         batch_unlocked_next: false,
         session_completed: false,
-        session,
+        session: activeSession,
       };
+      optimisticNextActiveRef.current = false;
       setFeedback(optimisticFeedback);
       localStorage.removeItem(draftKey);
 
       const syncPromise = apiRequest<LearningAnswerFeedback>('/api/learning/answer', {
         method: 'POST',
         body: JSON.stringify({
-          session_id: session.id,
+          session_id: activeSession.id,
           question_id: currentQ.id,
           selected_answer: answerVal,
-          expected_version: session.version,
+          expected_version: activeSession.version,
         }),
       })
         .then((res) => {
-          setFeedback(res);
+          pendingSyncRef.current = null;
+          if (optimisticNextActiveRef.current) {
+            // User already jumped ahead to next_question; sync session metadata in background
+            setSession(res.session);
+          } else {
+            setFeedback(res);
+          }
           return res;
         })
         .catch((err) => {
+          pendingSyncRef.current = null;
           setError((err as Error).message);
           return null;
         });
@@ -276,13 +297,13 @@ export const LearningSessionPage: React.FC = () => {
       const res = await apiRequest<LearningAnswerFeedback>('/api/learning/answer', {
         method: 'POST',
         body: JSON.stringify({
-          session_id: session.id,
+          session_id: activeSession.id,
           question_id: currentQ.id,
           selected_answer: answerVal,
           self_assessed_correct: isPointCheck || isInteractive2M ? undefined : selfAssessedCorrect,
           point_checks: formattedPointChecks,
           interactive_answers: interactiveAnswers,
-          expected_version: session.version,
+          expected_version: activeSession.version,
         }),
       });
       if (isPointCheck) {
@@ -298,7 +319,7 @@ export const LearningSessionPage: React.FC = () => {
     }
   };
 
-  const resetQuestionInputs = () => {
+  const resetQuestionInputs = (clearPendingSync = true) => {
     setFeedback(null);
     setSelectedOption('');
     setDescriptiveInput('');
@@ -313,7 +334,9 @@ export const LearningSessionPage: React.FC = () => {
     setRevealedAnswer(false);
     setRevealedAnswerText(null);
     setError(null);
-    pendingSyncRef.current = null;
+    if (clearPendingSync) {
+      pendingSyncRef.current = null;
+    }
   };
 
   const advanceAfterFeedback = (fb: LearningAnswerFeedback) => {
@@ -340,6 +363,20 @@ export const LearningSessionPage: React.FC = () => {
   const handleNextQuestion = async () => {
     if (!feedback) return;
     if (pendingSyncRef.current) {
+      // If we already preloaded the next question and aren't at the end of a round/batch, advance instantly!
+      if (session?.next_question) {
+        optimisticNextActiveRef.current = true;
+        setSession({
+          ...session,
+          current_question_id: session.next_question.id,
+          current_question: session.next_question,
+          next_question: null,
+          round_answered_count: (session.round_answered_count ?? 0) + 1,
+          round_current_index: (session.round_current_index ?? 0) + 1,
+        });
+        resetQuestionInputs(false);
+        return;
+      }
       setSubmitting(true);
       const synced = await pendingSyncRef.current;
       pendingSyncRef.current = null;

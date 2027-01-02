@@ -303,6 +303,7 @@ export interface LearningSessionState {
   progress_percent: number;
   current_question_id: string | null;
   current_question: LearningQuestion | null;
+  next_question?: LearningQuestion | null;
   version: number;
   updated_at: string | null;
 }

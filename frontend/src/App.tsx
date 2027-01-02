@@ -6,26 +6,23 @@ import { ProtectedRoute } from './components/ProtectedRoute';
 import { AppLayout } from './components/AppLayout';
 import { LoginPage } from './pages/LoginPage';
 import { DashboardPage } from './pages/DashboardPage';
+import { ChaptersPage } from './pages/ChaptersPage';
+import { QuestionsPage } from './pages/QuestionsPage';
+import { LearningSetupPage } from './pages/LearningSetupPage';
+import { LearningSessionPage } from './pages/LearningSessionPage';
+import { LearningResultsPage } from './pages/LearningResultsPage';
+import { RealExamSetupPage } from './pages/RealExamSetupPage';
+import { RealExamInstructionsPage } from './pages/RealExamInstructionsPage';
+import { RealExamTakePage } from './pages/RealExamTakePage';
+import { RealExamResultsPage } from './pages/RealExamResultsPage';
+import { ExamHistoryPage } from './pages/ExamHistoryPage';
+import { ProfilePage } from './pages/ProfilePage';
 
 const lazyPage = <T extends Record<string, React.ComponentType<any>>>(
   loader: () => Promise<T>,
   name: keyof T
 ) => lazy(() => loader().then((mod) => ({ default: mod[name] })));
 
-const ChaptersPage = lazyPage(() => import('./pages/ChaptersPage'), 'ChaptersPage');
-const QuestionsPage = lazyPage(() => import('./pages/QuestionsPage'), 'QuestionsPage');
-const LearningSetupPage = lazyPage(() => import('./pages/LearningSetupPage'), 'LearningSetupPage');
-const LearningSessionPage = lazyPage(() => import('./pages/LearningSessionPage'), 'LearningSessionPage');
-const LearningResultsPage = lazyPage(() => import('./pages/LearningResultsPage'), 'LearningResultsPage');
-const RealExamSetupPage = lazyPage(() => import('./pages/RealExamSetupPage'), 'RealExamSetupPage');
-const RealExamInstructionsPage = lazyPage(
-  () => import('./pages/RealExamInstructionsPage'),
-  'RealExamInstructionsPage'
-);
-const RealExamTakePage = lazyPage(() => import('./pages/RealExamTakePage'), 'RealExamTakePage');
-const RealExamResultsPage = lazyPage(() => import('./pages/RealExamResultsPage'), 'RealExamResultsPage');
-const ExamHistoryPage = lazyPage(() => import('./pages/ExamHistoryPage'), 'ExamHistoryPage');
-const ProfilePage = lazyPage(() => import('./pages/ProfilePage'), 'ProfilePage');
 const AdminDashboardPage = lazyPage(() => import('./pages/AdminDashboardPage'), 'AdminDashboardPage');
 const AdminExtractionPage = lazyPage(() => import('./pages/AdminExtractionPage'), 'AdminExtractionPage');
 const AdminQuestionsPage = lazyPage(() => import('./pages/AdminQuestionsPage'), 'AdminQuestionsPage');

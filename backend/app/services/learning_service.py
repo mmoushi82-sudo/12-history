@@ -802,6 +802,7 @@ def serialize_session_state(db: Session, session: LearningSession) -> dict[str, 
     batch_ids = _get_batch_ids(session.question_order or [], session.current_batch)
 
     current_q_payload = None
+    next_q_payload = None
     if session.current_question_id:
         q = db.get(Question, session.current_question_id)
         if q:
@@ -814,6 +815,33 @@ def serialize_session_state(db: Session, session: LearningSession) -> dict[str, 
                 shuffle_mode=summary["shuffle_mode"],
                 learning_mode=session.mode,
                 interactive_spec=spec,
+            )
+
+    # Preload the immediate next question when there is a deterministic next step
+    # (avoids a loading spinner when the student clicks "Next Question")
+    next_qid: str | None = None
+    if (batch_state or {}).get("flow") == "mcq_rounds":
+        round_qids = list(batch_state.get("round_question_ids") or [])
+        r_idx = int(batch_state.get("round_current_index", 0))
+        if r_idx + 1 < len(round_qids):
+            next_qid = round_qids[r_idx + 1]
+    elif not bool(batch_state.get("in_retry_phase", False)) and session.current_question_id in batch_ids:
+        b_idx = batch_ids.index(session.current_question_id)
+        if b_idx + 1 < len(batch_ids):
+            next_qid = batch_ids[b_idx + 1]
+
+    if next_qid:
+        nq = db.get(Question, next_qid)
+        if nq:
+            nch = db.get(Chapter, nq.chapter_id)
+            nspec = _build_interactive_2m_spec(db, nq) if session.mode == "interactive_2m" else None
+            next_q_payload = serialize_learning_question(
+                nq,
+                nch,
+                session_id=session.id,
+                shuffle_mode=summary["shuffle_mode"],
+                learning_mode=session.mode,
+                interactive_spec=nspec,
             )
 
     completed_in_batch = [qid for qid in batch_ids if qid in (session.completed_questions or [])]
@@ -858,6 +886,7 @@ def serialize_session_state(db: Session, session: LearningSession) -> dict[str, 
         "progress_percent": summary["progress_percent"],
         "current_question_id": session.current_question_id,
         "current_question": current_q_payload,
+        "next_question": next_q_payload,
         "version": session.version,
         "updated_at": session.updated_at.isoformat() if session.updated_at else None,
         "created_at": session.created_at.isoformat() if session.created_at else None,
