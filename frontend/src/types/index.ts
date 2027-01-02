@@ -70,6 +70,8 @@ export interface ChapterSummary {
   progress_percent: number;
   breakdown: {
     mcq: number;
+    year_mcq?: number;
+    match_mcq?: number;
     very_short: number;
     short: number;
     long: number;
@@ -77,6 +79,8 @@ export interface ChapterSummary {
   };
   verified_breakdown?: {
     mcq: number;
+    year_mcq?: number;
+    match_mcq?: number;
     very_short: number;
     short: number;
     long: number;

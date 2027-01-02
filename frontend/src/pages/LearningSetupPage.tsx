@@ -32,6 +32,7 @@ export const LearningSetupPage: React.FC = () => {
   const [chapterScope, setChapterScope] = useState<'all' | 'custom'>(initialChapter ? 'custom' : 'all');
   const [selectedChapters, setSelectedChapters] = useState<string[]>(initialChapter ? [initialChapter] : []);
   const [selectedTypes, setSelectedTypes] = useState<QuestionType[]>([]);
+  const [mcqFilter, setMcqFilter] = useState<'all' | 'year_only' | 'match_only'>('all');
   const [interactiveTypes, setInteractiveTypes] = useState<Array<'very_short' | 'short'>>([]);
   const [matchTypes, setMatchTypes] = useState<Array<'very_short' | 'short'>>([]);
   const [shuffleMode, setShuffleMode] = useState<ShuffleMode>('original');
@@ -65,14 +66,27 @@ export const LearningSetupPage: React.FC = () => {
   const toggleType = (qt: QuestionType) => {
     setInteractiveTypes([]);
     setMatchTypes([]);
+    setMcqFilter('all');
     setSelectedTypes((prev) =>
       prev.includes(qt) ? prev.filter((x) => x !== qt) : [...prev, qt]
     );
   };
 
+  const selectMcqSpecialFilter = (filter: 'year_only' | 'match_only') => {
+    setInteractiveTypes([]);
+    setMatchTypes([]);
+    if (selectedTypes.length === 1 && selectedTypes[0] === 'mcq' && mcqFilter === filter) {
+      setMcqFilter('all');
+      return;
+    }
+    setSelectedTypes(['mcq']);
+    setMcqFilter(filter);
+  };
+
   const toggleInteractiveType = (qt: 'very_short' | 'short') => {
     setSelectedTypes([]);
     setMatchTypes([]);
+    setMcqFilter('all');
     setInteractiveTypes((prev) =>
       prev.includes(qt) ? prev.filter((x) => x !== qt) : [...prev, qt]
     );
@@ -81,6 +95,7 @@ export const LearningSetupPage: React.FC = () => {
   const toggleMatchType = (qt: 'very_short' | 'short') => {
     setSelectedTypes([]);
     setInteractiveTypes([]);
+    setMcqFilter('all');
     setMatchTypes((prev) =>
       prev.includes(qt) ? prev.filter((x) => x !== qt) : [...prev, qt]
     );
@@ -89,6 +104,7 @@ export const LearningSetupPage: React.FC = () => {
   const applyQuickFilter = (preset: 'all' | 'mcq' | 'short' | 'long') => {
     setInteractiveTypes([]);
     setMatchTypes([]);
+    setMcqFilter('all');
     if (preset === 'all') setSelectedTypes(['mcq', 'very_short', 'short', 'long']);
     if (preset === 'mcq') setSelectedTypes(['mcq']);
     if (preset === 'short') setSelectedTypes(['very_short', 'short']);
@@ -119,6 +135,7 @@ export const LearningSetupPage: React.FC = () => {
             : isMatch
               ? matchTypes
               : selectedTypes,
+          mcq_filter: !isInteractive && !isMatch ? mcqFilter : 'all',
           mode: isInteractive
             ? 'interactive_2m'
             : isMatch
@@ -440,13 +457,21 @@ export const LearningSetupPage: React.FC = () => {
                 (sum, c) => sum + (c.verified_breakdown?.[qt] ?? c.breakdown[qt] ?? 0),
                 0
               );
+            const yearMcqCount = targetChapters.reduce(
+              (sum, c) => sum + (c.verified_breakdown?.year_mcq ?? c.breakdown.year_mcq ?? 0),
+              0
+            );
+            const matchMcqCount = targetChapters.reduce(
+              (sum, c) => sum + (c.verified_breakdown?.match_mcq ?? c.breakdown.match_mcq ?? 0),
+              0
+            );
 
             return (
               <div className="space-y-4">
                 <div className="grid sm:grid-cols-2 gap-3">
                   {(['mcq', 'very_short', 'short', 'long'] as QuestionType[]).map((qt) => {
                     const info = QUESTION_TYPE_LABELS[qt];
-                    const active = interactiveTypes.length === 0 && selectedTypes.includes(qt);
+                    const active = interactiveTypes.length === 0 && matchTypes.length === 0 && selectedTypes.includes(qt) && (qt !== 'mcq' || mcqFilter === 'all');
                     const qtCount = countForType(qt);
                     return (
                       <button
@@ -466,6 +491,55 @@ export const LearningSetupPage: React.FC = () => {
                       </button>
                     );
                   })}
+                </div>
+
+                {/* 1-Mark Special Filters: Year Questions & Match the Following */}
+                <div className="rounded-xl border border-sand-border bg-cream/60 p-3.5 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-espresso uppercase tracking-wide">
+                      1-Mark Focused Filters
+                    </span>
+                    <span className="text-[11px] text-espresso-secondary">
+                      Practice only Year-based or Match-the-Following 1M MCQs
+                    </span>
+                  </div>
+                  <div className="grid sm:grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => selectMcqSpecialFilter('year_only')}
+                      disabled={yearMcqCount === 0}
+                      className={`p-3.5 rounded-xl border-2 text-left transition-all flex items-center justify-between ${selectedTypes.length === 1 && selectedTypes[0] === 'mcq' && mcqFilter === 'year_only'
+                        ? 'border-espresso bg-sand-selected'
+                        : 'border-sand-border bg-ivory hover:border-champagne'
+                        } disabled:opacity-45`}
+                    >
+                      <div>
+                        <div className="font-semibold text-sm text-espresso">1M Year Questions Only</div>
+                        <div className="text-xs text-espresso-secondary">ஆண்டுகள் தொடர்பான வினாக்கள்</div>
+                      </div>
+                      <span className="font-display text-base font-bold text-espresso tabular-nums">
+                        {yearMcqCount}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => selectMcqSpecialFilter('match_only')}
+                      disabled={matchMcqCount === 0}
+                      className={`p-3.5 rounded-xl border-2 text-left transition-all flex items-center justify-between ${selectedTypes.length === 1 && selectedTypes[0] === 'mcq' && mcqFilter === 'match_only'
+                        ? 'border-espresso bg-sand-selected'
+                        : 'border-sand-border bg-ivory hover:border-champagne'
+                        } disabled:opacity-45`}
+                    >
+                      <div>
+                        <div className="font-semibold text-sm text-espresso">1M Match the Following Only</div>
+                        <div className="text-xs text-espresso-secondary">பொருத்துக வினாக்கள் மட்டும்</div>
+                      </div>
+                      <span className="font-display text-base font-bold text-espresso tabular-nums">
+                        {matchMcqCount}
+                      </span>
+                    </button>
+                  </div>
                 </div>
 
                 <div className="pt-4 border-t border-dashed border-taupe/60 space-y-2.5">

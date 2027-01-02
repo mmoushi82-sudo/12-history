@@ -864,6 +864,18 @@ def serialize_session_state(db: Session, session: LearningSession) -> dict[str, 
     }
 
 
+def _is_year_mcq(question_text: str | None, options: list[dict] | None) -> bool:
+    txt = question_text or ""
+    if "ஆண்டு" in txt:
+        return True
+    opt_text = " ".join(str(o.get("text", "")) for o in (options or []) if isinstance(o, dict))
+    return bool(re.search(r"\b(1[0-9]{3}|20[0-9]{2})\b", f"{txt} {opt_text}"))
+
+
+def _is_match_mcq(question_text: str | None) -> bool:
+    return "பொருத்" in (question_text or "")
+
+
 def start_learning_session(
     db: Session,
     user_id: str,
@@ -875,6 +887,7 @@ def start_learning_session(
     restart: bool = False,
     only_question_ids: list[str] | None = None,
     match_decoy_pool_ids: list[str] | None = None,
+    mcq_filter: str = "all",
 ) -> dict[str, Any]:
     if shuffle_mode not in VALID_SHUFFLE_MODES:
         shuffle_mode = "original"
@@ -905,6 +918,8 @@ def start_learning_session(
             Question.question_type,
             Question.question_number,
             Question.source_page,
+            Question.question_text,
+            Question.options,
         )
         .join(Chapter, Chapter.id == Question.chapter_id)
         .where(
@@ -930,6 +945,17 @@ def start_learning_session(
         stmt = stmt.where(Question.id.in_(only_question_ids))
 
     questions = list(db.execute(stmt).all())
+
+    if mcq_filter == "year_only":
+        questions = [
+            q for q in questions
+            if q.question_type != "mcq" or _is_year_mcq(q.question_text, q.options)
+        ]
+    elif mcq_filter == "match_only":
+        questions = [
+            q for q in questions
+            if q.question_type != "mcq" or _is_match_mcq(q.question_text)
+        ]
 
     if mode == "incorrect_only":
         wrong_ids = set(
@@ -1007,6 +1033,7 @@ def start_learning_session(
         initial_batch_state = {
             "flow": "batch_5",
             "shuffle_mode": shuffle_mode,
+            "mcq_filter": mcq_filter,
             "remaining_initial": batch_1[1:],
             "in_retry_phase": False,
         }
@@ -1033,11 +1060,13 @@ def start_learning_session(
                     sess_state = sess.batch_state or {}
                     sess_flow = sess_state.get("flow", "batch_5")
                     sess_shuffle = sess_state.get("shuffle_mode", "original")
+                    sess_filter = sess_state.get("mcq_filter", "all")
                     if (
                         (sess.total_attempts or 0) > 0
                         and set(order_ids) == eligible_id_set
                         and sess_flow == expected_flow
                         and sess_shuffle == shuffle_mode
+                        and sess_filter == mcq_filter
                     ):
                         return serialize_session_state(db, sess)
                     sess.session_status = "abandoned"

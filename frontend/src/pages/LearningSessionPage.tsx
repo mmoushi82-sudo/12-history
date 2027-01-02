@@ -20,6 +20,7 @@ import {
 import { apiRequest } from '../services/api';
 import { CelebrationEffects } from '../components/CelebrationEffects';
 import { LearningMatchActivity } from '../components/LearningMatchActivity';
+import { QuestionTextDisplay } from '../components/QuestionTextDisplay';
 import { RichAnswerText } from '../components/RichAnswerText';
 import type {
   Interactive2MChipOption,
@@ -1025,7 +1026,7 @@ export const LearningSessionPage: React.FC = () => {
 
         {/* PDF Tamil Question Text */}
         <h2 className="text-base sm:text-xl font-bold text-slate-900 leading-relaxed break-words">
-          {currentQ.question_text}
+          <QuestionTextDisplay text={currentQ.question_text} />
         </h2>
 
         {/* PDF Tamil MCQ Options */}

@@ -32,12 +32,15 @@ def list_chapters(
                 Question.question_type,
                 Question.is_verified,
                 Question.correct_answer,
+                Question.question_text,
+                Question.options,
             ).where(Question.is_published.is_(True))
         ).all()
 
+        import re
         q_by_ch: dict[str, list[list]] = defaultdict(list)
-        for q_id, ch_id, q_type, is_ver, corr_ans in questions:
-            q_by_ch[ch_id].append([q_id, q_type, bool(is_ver), corr_ans])
+        for q_id, ch_id, q_type, is_ver, corr_ans, q_text, q_opts in questions:
+            q_by_ch[ch_id].append([q_id, q_type, bool(is_ver), corr_ans, q_text, q_opts])
 
         base_catalog = []
         for ch in chapters:
@@ -46,12 +49,21 @@ def list_chapters(
             verified_by_type: dict[str, int] = defaultdict(int)
             verified_q_ids: list[str] = []
             all_q_ids: list[str] = []
-            for q_id, q_type, is_ver, corr_ans in ch_qs:
+            year_mcq_count = 0
+            match_mcq_count = 0
+            for q_id, q_type, is_ver, corr_ans, q_text, q_opts in ch_qs:
                 all_q_ids.append(q_id)
                 by_type[q_type] += 1
                 if is_ver and (q_type != "mcq" or corr_ans is not None):
                     verified_by_type[q_type] += 1
                     verified_q_ids.append(q_id)
+                    if q_type == "mcq":
+                        txt = q_text or ""
+                        opt_txt = " ".join(str(o.get("text", "")) for o in (q_opts or []) if isinstance(o, dict))
+                        if "ஆண்டு" in txt or re.search(r"\b(1[0-9]{3}|20[0-9]{2})\b", f"{txt} {opt_txt}"):
+                            year_mcq_count += 1
+                        if "பொருத்" in txt:
+                            match_mcq_count += 1
             base_catalog.append({
                 "id": ch.id,
                 "chapter_number": ch.chapter_number,
@@ -65,6 +77,8 @@ def list_chapters(
                 "all_q_ids": all_q_ids,
                 "breakdown": {
                     "mcq": by_type["mcq"],
+                    "year_mcq": year_mcq_count,
+                    "match_mcq": match_mcq_count,
                     "very_short": by_type["very_short"],
                     "short": by_type["short"],
                     "long": by_type["long"],
@@ -72,6 +86,8 @@ def list_chapters(
                 },
                 "verified_breakdown": {
                     "mcq": verified_by_type["mcq"],
+                    "year_mcq": year_mcq_count,
+                    "match_mcq": match_mcq_count,
                     "very_short": verified_by_type["very_short"],
                     "short": verified_by_type["short"],
                     "long": verified_by_type["long"],

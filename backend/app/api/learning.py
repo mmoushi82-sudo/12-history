@@ -43,6 +43,7 @@ def api_start_learning(
         chapter_id=body.chapter_id,
         chapter_ids=body.chapter_ids,
         question_types=body.question_types,
+        mcq_filter=body.mcq_filter,
         mode=body.mode,
         shuffle_mode=body.shuffle_mode,
         restart=body.restart,

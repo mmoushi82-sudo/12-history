@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { apiRequest } from '../services/api';
+import { QuestionTextDisplay } from '../components/QuestionTextDisplay';
 import type { ExamQuestionItem, ExamSessionState } from '../types';
 import { formatTimer, QUESTION_TYPE_LABELS } from '../utils/format';
 import {
@@ -581,7 +582,7 @@ export const RealExamTakePage: React.FC = () => {
 
           {/* PDF Tamil Question Text */}
           <h2 className="text-base sm:text-xl font-bold text-slate-900 leading-relaxed break-words">
-            {q.question_text}
+            <QuestionTextDisplay text={q.question_text} />
           </h2>
 
           {q.question_type === 'mcq' && q.options ? (
